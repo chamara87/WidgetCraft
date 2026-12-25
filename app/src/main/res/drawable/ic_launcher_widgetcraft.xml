@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rounded dark indigo base -->
+    <path
+        android:fillColor="#111827"
+        android:pathData="M24,6h60c9.94,0 18,8.06 18,18v60c0,9.94 -8.06,18 -18,18H24c-9.94,0 -18,-8.06 -18,-18V24C6,14.06 14.06,6 24,6z" />
+    <!-- Top-left cyan widget tile -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M26,22h24c4.42,0 8,3.58 8,8v18c0,4.42 -3.58,8 -8,8H26c-4.42,0 -8,-3.58 -8,-8V30C18,25.58 21.58,22 26,22z" />
+    <!-- Top-right violet widget tile -->
+    <path
+        android:fillColor="#818CF8"
+        android:pathData="M72,22h10c4.42,0 8,3.58 8,8v18c0,4.42 -3.58,8 -8,8H72c-4.42,0 -8,-3.58 -8,-8V30C64,25.58 67.58,22 72,22z" />
+    <!-- Bottom wide emerald/glass widget bar -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M26,64h56c4.42,0 8,3.58 8,8v8c0,4.42 -3.58,8 -8,8H26c-4.42,0 -8,-3.58 -8,-8v-8C18,67.58 21.58,64 26,64z" />
+    <!-- Minimal accent dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,39m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+</vector>

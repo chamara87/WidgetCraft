@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WidgetCraft</string>
+    <string name="widget_clock_label">WidgetCraft · Clock &amp; Schedule</string>
+    <string name="widget_clock_description">Customizable digital clock, date, and upcoming schedule in 2×2, 4×2, and 4×4 sizes.</string>
+    <string name="widget_stats_label">WidgetCraft · Device Stats &amp; Toggles</string>
+    <string name="widget_stats_description">Live battery, storage, RAM metrics, and quick toggles (flashlight, Wi-Fi, Bluetooth, volume).</string>
+    <string name="widget_productivity_label">WidgetCraft · Tasks, Notes &amp; Quote</string>
+    <string name="widget_productivity_description">Interactive home screen to-do checklist, pinned quick note, and daily quote.</string>
+</resources>

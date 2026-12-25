@@ -9,5 +9,6 @@ captures/
 .externalNativeBuild/
 .cxx/
 *.apk
+!releases/*.apk
 *.ap_
 *.aab

@@ -3,7 +3,10 @@
 **WidgetCraft** is a standalone Kotlin + Jetpack Glance Android app featuring three responsive, resizable home screen widgets (`2×2`, `4×2`, and `4×4`) and a built-in **Customization Studio**.
 
 ## Download & Install
-Download the latest `WidgetCraft-v1.0.0.apk` from the **[Releases](../../releases/latest)** page directly on your Android phone (Android 8.0 / API 26 or higher) and tap to install.
+- **Direct APK Download (Android 8.0+):** [Download WidgetCraft-v1.0.0.apk](https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.0.0.apk)
+- **Release Page:** [WidgetCraft v1.0.0](https://github.com/chamara87/WidgetCraft/releases/tag/v1.0.0)
+
+Open the link on your Android phone and tap the downloaded APK to install.
 
 ## Widgets Included
 1. **Clock, Date & Schedule (`2×2`, `4×2`, `4×4`)**

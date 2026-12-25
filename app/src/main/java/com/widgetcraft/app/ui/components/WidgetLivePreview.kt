@@ -46,9 +46,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.widgetcraft.app.data.CalendarSyncSnapshot
 import com.widgetcraft.app.data.DeviceStatsSnapshot
 import com.widgetcraft.app.model.ProductivitySmallMode
-import com.widgetcraft.app.model.ScheduleEvent
 import com.widgetcraft.app.model.TodoItem
 import com.widgetcraft.app.model.WidgetCraftState
 import com.widgetcraft.app.model.WidgetFontStyle
@@ -63,10 +63,10 @@ import java.util.Date
 import java.util.Locale
 
 enum class PreviewBackdrop(val label: String, val colors: List<Color>) {
-    AURORA("Aurora", listOf(Color(0xFF0F172A), Color(0xFF312E81), Color(0xFF0E7490))),
-    SUNSET("Sunset", listOf(Color(0xFF451A03), Color(0xFF9A3412), Color(0xFFBE185D))),
-    FOREST("Forest", listOf(Color(0xFF052E16), Color(0xFF065F46), Color(0xFF0F766E))),
-    DAYLIGHT("Light", listOf(Color(0xFFE0F2FE), Color(0xFFDDD6FE), Color(0xFFFCE7F3)))
+    SLATE("Slate", listOf(Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF0F2942))),
+    CARBON("Carbon", listOf(Color(0xFF090A0D), Color(0xFF181A20), Color(0xFF111318))),
+    NAVY("Navy", listOf(Color(0xFF091326), Color(0xFF14284B), Color(0xFF0E1D36))),
+    ALABASTER("Light", listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1), Color(0xFFF1F5F9)))
 }
 
 @Composable
@@ -76,10 +76,11 @@ fun WidgetPreviewCanvas(
     backdrop: PreviewBackdrop,
     state: WidgetCraftState,
     stats: DeviceStatsSnapshot,
-    events: List<ScheduleEvent>,
+    calendar: CalendarSyncSnapshot,
     onToggleTodo: (String) -> Unit,
     onShuffleQuote: () -> Unit,
     onToggleFlashlight: () -> Unit,
+    onConnectCalendarClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -87,42 +88,36 @@ fun WidgetPreviewCanvas(
     val colors = WidgetStyleResolver.resolveColors(context, style)
 
     val previewWidth = when (sizeClass) {
-        WidgetSizeClass.SMALL -> 168.dp
-        WidgetSizeClass.MEDIUM -> 320.dp
-        WidgetSizeClass.LARGE -> 320.dp
+        WidgetSizeClass.SMALL -> 166.dp
+        WidgetSizeClass.MEDIUM -> 316.dp
+        WidgetSizeClass.LARGE -> 316.dp
     }
     val previewHeight = when (sizeClass) {
-        WidgetSizeClass.SMALL -> 168.dp
-        WidgetSizeClass.MEDIUM -> 164.dp
-        WidgetSizeClass.LARGE -> 312.dp
+        WidgetSizeClass.SMALL -> 166.dp
+        WidgetSizeClass.MEDIUM -> 160.dp
+        WidgetSizeClass.LARGE -> 304.dp
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(Brush.linearGradient(backdrop.colors))
-            .padding(vertical = 22.dp, horizontal = 14.dp),
+            .padding(vertical = 20.dp, horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         val cardShape = RoundedCornerShape(style.cornerRadiusDp.dp)
         val clampedOpacity = style.opacity.coerceIn(0.15f, 1f)
-        val cardGradient = Brush.linearGradient(
-            colors = listOf(
-                colors.background.copy(alpha = clampedOpacity),
-                colors.background.copy(alpha = clampedOpacity)
-            )
-        )
 
         Box(
             modifier = Modifier
                 .width(previewWidth)
                 .height(previewHeight)
                 .clip(cardShape)
-                .background(cardGradient)
+                .background(colors.background.copy(alpha = clampedOpacity))
                 .then(
                     if (style.showBorder) {
-                        Modifier.border(1.2.dp, colors.border, cardShape)
+                        Modifier.border(1.dp, colors.border, cardShape)
                     } else {
                         Modifier
                     }
@@ -130,7 +125,13 @@ fun WidgetPreviewCanvas(
                 .padding(14.dp)
         ) {
             when (widgetType) {
-                WidgetType.CLOCK_SCHEDULE -> ClockPreviewBody(sizeClass, style, colors, events)
+                WidgetType.CLOCK_SCHEDULE -> ClockPreviewBody(
+                    sizeClass = sizeClass,
+                    style = style,
+                    colors = colors,
+                    calendar = calendar,
+                    onConnectCalendarClick = onConnectCalendarClick
+                )
                 WidgetType.DEVICE_STATS -> StatsPreviewBody(
                     sizeClass = sizeClass,
                     style = style,
@@ -163,7 +164,8 @@ private fun ClockPreviewBody(
     sizeClass: WidgetSizeClass,
     style: WidgetStyleConfig,
     colors: ResolvedWidgetColors,
-    events: List<ScheduleEvent>
+    calendar: CalendarSyncSnapshot,
+    onConnectCalendarClick: () -> Unit
 ) {
     val fontFamily = composeFontFamily(style.fontStyle)
     val now = Date()
@@ -172,6 +174,8 @@ private fun ClockPreviewBody(
         Locale.getDefault()
     ).format(now)
     val shortDate = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now)
+    val dayOfWeek = SimpleDateFormat("EEEE", Locale.getDefault()).format(now)
+    val monthDay = SimpleDateFormat("MMM d", Locale.getDefault()).format(now)
     val fullDate = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now)
 
     when (sizeClass) {
@@ -182,7 +186,7 @@ private fun ClockPreviewBody(
             ) {
                 Column {
                     Text(
-                        text = previewGreeting().uppercase(Locale.getDefault()),
+                        text = shortDate.uppercase(Locale.getDefault()),
                         color = colors.accent,
                         fontSize = (9.5f * style.fontScale).sp,
                         fontWeight = FontWeight.Bold,
@@ -192,43 +196,65 @@ private fun ClockPreviewBody(
                     Text(
                         text = timeText,
                         color = colors.text,
-                        fontSize = (32f * style.fontScale).sp,
+                        fontSize = (31f * style.fontScale).sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = fontFamily,
                         maxLines = 1
                     )
-                    Text(
-                        text = shortDate,
-                        color = colors.secondaryText,
-                        fontSize = (11.5f * style.fontScale).sp,
-                        fontFamily = fontFamily,
-                        maxLines = 1
-                    )
                 }
-                events.firstOrNull()?.let { evt ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.surface.copy(alpha = 0.78f))
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                val evt = calendar.events.firstOrNull()
+                when {
+                    evt != null -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(colors.surface.copy(alpha = 0.80f))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = evt.timeLabel,
+                                color = colors.accent,
+                                fontSize = (10f * style.fontScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = fontFamily
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = evt.title,
+                                color = colors.text,
+                                fontSize = (10f * style.fontScale).sp,
+                                fontFamily = fontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    !calendar.hasPermission -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(colors.surface.copy(alpha = 0.80f))
+                                .clickable { onConnectCalendarClick() }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Connect Calendar",
+                                color = colors.accent,
+                                fontSize = (10f * style.fontScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = fontFamily
+                            )
+                        }
+                    }
+                    else -> {
                         Text(
-                            text = evt.timeLabel,
-                            color = colors.accent,
-                            fontSize = (10f * style.fontScale).sp,
-                            fontWeight = FontWeight.Bold,
+                            text = "No upcoming events",
+                            color = colors.secondaryText,
+                            fontSize = (10.5f * style.fontScale).sp,
                             fontFamily = fontFamily
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = evt.title,
-                            color = colors.text,
-                            fontSize = (10f * style.fontScale).sp,
-                            fontFamily = fontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -245,11 +271,12 @@ private fun ClockPreviewBody(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = previewGreeting().uppercase(Locale.getDefault()),
+                        text = dayOfWeek.uppercase(Locale.getDefault()),
                         color = colors.accent,
                         fontSize = (9.5f * style.fontScale).sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = fontFamily
+                        fontFamily = fontFamily,
+                        maxLines = 1
                     )
                     Text(
                         text = timeText,
@@ -260,14 +287,14 @@ private fun ClockPreviewBody(
                         maxLines = 1
                     )
                     Text(
-                        text = shortDate,
+                        text = monthDay,
                         color = colors.secondaryText,
-                        fontSize = (11f * style.fontScale).sp,
+                        fontSize = (12f * style.fontScale).sp,
                         fontFamily = fontFamily,
                         maxLines = 1
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.Center
@@ -281,7 +308,7 @@ private fun ClockPreviewBody(
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "UPCOMING",
+                            text = "AGENDA",
                             color = colors.secondaryText,
                             fontSize = (9.5f * style.fontScale).sp,
                             fontWeight = FontWeight.Bold,
@@ -289,31 +316,61 @@ private fun ClockPreviewBody(
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    events.take(2).forEachIndexed { i, evt ->
-                        if (i > 0) Spacer(Modifier.height(5.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.surface.copy(alpha = 0.72f))
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    when {
+                        calendar.events.isNotEmpty() -> {
+                            calendar.events.take(2).forEachIndexed { i, evt ->
+                                if (i > 0) Spacer(Modifier.height(5.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(colors.surface.copy(alpha = 0.78f))
+                                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = evt.timeLabel,
+                                        color = colors.accent,
+                                        fontSize = (10f * style.fontScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = fontFamily
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = evt.title,
+                                        color = colors.text,
+                                        fontSize = (11f * style.fontScale).sp,
+                                        fontFamily = fontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        !calendar.hasPermission -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(colors.surface.copy(alpha = 0.78f))
+                                    .clickable { onConnectCalendarClick() }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "Tap to sync Phone Calendar",
+                                    color = colors.accent,
+                                    fontSize = (11f * style.fontScale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = fontFamily
+                                )
+                            }
+                        }
+                        else -> {
                             Text(
-                                text = evt.timeLabel,
-                                color = colors.accent,
-                                fontSize = (10f * style.fontScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = fontFamily
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = evt.title,
-                                color = colors.text,
+                                text = "Clear schedule · Next 7 days",
+                                color = colors.secondaryText,
                                 fontSize = (11f * style.fontScale).sp,
-                                fontFamily = fontFamily,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontFamily = fontFamily
                             )
                         }
                     }
@@ -329,13 +386,6 @@ private fun ClockPreviewBody(
                     verticalAlignment = Alignment.Top
                 ) {
                     Column {
-                        Text(
-                            text = previewGreeting().uppercase(Locale.getDefault()),
-                            color = colors.accent,
-                            fontSize = (10f * style.fontScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = fontFamily
-                        )
                         Text(
                             text = timeText,
                             color = colors.text,
@@ -360,7 +410,6 @@ private fun ClockPreviewBody(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Week strip
                 val todayCal = Calendar.getInstance()
                 val todayDoy = todayCal.get(Calendar.DAY_OF_YEAR)
                 val startCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -2) }
@@ -375,9 +424,9 @@ private fun ClockPreviewBody(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(
-                                    if (isToday) colors.accent else colors.surface.copy(alpha = 0.55f)
+                                    if (isToday) colors.accent else colors.surface.copy(alpha = 0.50f)
                                 )
                                 .padding(vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -401,39 +450,69 @@ private fun ClockPreviewBody(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "SCHEDULE",
+                    text = if (calendar.hasPermission) "UPCOMING · CALENDAR SYNCED" else "UPCOMING",
                     color = colors.secondaryText,
-                    fontSize = (10f * style.fontScale).sp,
+                    fontSize = (9.5f * style.fontScale).sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily
                 )
                 Spacer(Modifier.height(6.dp))
-                events.take(3).forEachIndexed { i, evt ->
-                    if (i > 0) Spacer(Modifier.height(5.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.surface.copy(alpha = 0.72f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                when {
+                    calendar.events.isNotEmpty() -> {
+                        calendar.events.take(3).forEachIndexed { i, evt ->
+                            if (i > 0) Spacer(Modifier.height(5.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(colors.surface.copy(alpha = 0.78f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = evt.timeLabel,
+                                    color = colors.accent,
+                                    fontSize = (10.5f * style.fontScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = fontFamily
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = evt.title,
+                                    color = colors.text,
+                                    fontSize = (12f * style.fontScale).sp,
+                                    fontFamily = fontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                    !calendar.hasPermission -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(colors.surface.copy(alpha = 0.78f))
+                                .clickable { onConnectCalendarClick() }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "Tap to connect your Phone Calendar",
+                                color = colors.accent,
+                                fontSize = (11.5f * style.fontScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = fontFamily
+                            )
+                        }
+                    }
+                    else -> {
                         Text(
-                            text = evt.timeLabel,
-                            color = colors.accent,
-                            fontSize = (11f * style.fontScale).sp,
-                            fontWeight = FontWeight.Bold,
+                            text = "No upcoming meetings in the next 7 days.",
+                            color = colors.secondaryText,
+                            fontSize = (11.5f * style.fontScale).sp,
                             fontFamily = fontFamily
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = evt.title,
-                            color = colors.text,
-                            fontSize = (12f * style.fontScale).sp,
-                            fontFamily = fontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -597,7 +676,7 @@ private fun StatsPreviewBody(
                     Text(
                         text = "CONTROL CENTER",
                         color = colors.accent,
-                        fontSize = (11f * style.fontScale).sp,
+                        fontSize = (10.5f * style.fontScale).sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = fontFamily
                     )
@@ -612,7 +691,7 @@ private fun StatsPreviewBody(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(colors.surface.copy(alpha = 0.72f))
                         .padding(10.dp)
                 ) {
@@ -656,7 +735,7 @@ private fun StatsPreviewBody(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(colors.surface.copy(alpha = 0.72f))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -753,7 +832,7 @@ private fun ProductivityPreviewBody(
                             Text(
                                 text = "TASKS $doneCount/${state.todos.size}",
                                 color = colors.accent,
-                                fontSize = (10f * style.fontScale).sp,
+                                fontSize = (9.5f * style.fontScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = fontFamily
                             )
@@ -776,7 +855,7 @@ private fun ProductivityPreviewBody(
                         Text(
                             text = "QUICK NOTE",
                             color = colors.accent,
-                            fontSize = (10f * style.fontScale).sp,
+                            fontSize = (9.5f * style.fontScale).sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = fontFamily
                         )
@@ -803,9 +882,9 @@ private fun ProductivityPreviewBody(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "DAILY QUOTE",
+                                    text = "BRIEFING",
                                     color = colors.accent,
-                                    fontSize = (10f * style.fontScale).sp,
+                                    fontSize = (9.5f * style.fontScale).sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = fontFamily
                                 )
@@ -847,7 +926,7 @@ private fun ProductivityPreviewBody(
                     Text(
                         text = "TASKS · $doneCount/${state.todos.size}",
                         color = colors.accent,
-                        fontSize = (10f * style.fontScale).sp,
+                        fontSize = (9.5f * style.fontScale).sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = fontFamily
                     )
@@ -862,7 +941,7 @@ private fun ProductivityPreviewBody(
                     modifier = Modifier
                         .width(126.dp)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(colors.surface.copy(alpha = 0.72f))
                         .padding(9.dp),
                     verticalArrangement = Arrangement.SpaceBetween
@@ -920,7 +999,7 @@ private fun ProductivityPreviewBody(
                     Text(
                         text = "FOCUS BOARD · $doneCount/${state.todos.size} DONE",
                         color = colors.accent,
-                        fontSize = (10.5f * style.fontScale).sp,
+                        fontSize = (10f * style.fontScale).sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = fontFamily
                     )
@@ -934,7 +1013,7 @@ private fun ProductivityPreviewBody(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(colors.surface.copy(alpha = 0.72f))
                         .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
@@ -958,7 +1037,7 @@ private fun ProductivityPreviewBody(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(colors.surface.copy(alpha = 0.72f))
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1008,7 +1087,7 @@ private fun PreviewTodoRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(colors.surface.copy(alpha = if (item.isCompleted) 0.42f else 0.72f))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = if (compact) 4.dp else 5.dp),
@@ -1071,7 +1150,7 @@ private fun PreviewProgressBar(fraction: Float, trackColor: Color, fillColor: Co
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(6.dp)
+            .height(5.dp)
             .clip(RoundedCornerShape(50))
             .background(trackColor.copy(alpha = 0.85f))
     ) {
@@ -1099,7 +1178,7 @@ private fun PreviewToggleTile(
     val contentColor = if (active) colors.onAccent else colors.text
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(if (active) colors.accent else colors.surface.copy(alpha = 0.78f))
             .clickable { onClick() }
             .padding(vertical = 7.dp, horizontal = 4.dp),
@@ -1115,15 +1194,5 @@ private fun PreviewToggleTile(
             fontFamily = fontFamily,
             maxLines = 1
         )
-    }
-}
-
-private fun previewGreeting(): String {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    return when (hour) {
-        in 5..11 -> "Good Morning"
-        in 12..16 -> "Good Afternoon"
-        in 17..20 -> "Good Evening"
-        else -> "Good Night"
     }
 }

@@ -6,11 +6,12 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.widgetcraft.app.WidgetCraftApplication
+import com.widgetcraft.app.data.CalendarSyncSnapshot
 import com.widgetcraft.app.data.DeviceInfoProvider
 import com.widgetcraft.app.data.DeviceStatsSnapshot
 import com.widgetcraft.app.data.WidgetPreferencesRepository
 import com.widgetcraft.app.model.ProductivitySmallMode
-import com.widgetcraft.app.model.ScheduleEvent
 import com.widgetcraft.app.model.ThemePreset
 import com.widgetcraft.app.model.WidgetCraftState
 import com.widgetcraft.app.model.WidgetStyleConfig
@@ -39,15 +40,37 @@ class WidgetCraftViewModel(application: Application) : AndroidViewModel(applicat
     private val _deviceStats = MutableStateFlow(DeviceInfoProvider.readDeviceStats(application))
     val deviceStats: StateFlow<DeviceStatsSnapshot> = _deviceStats.asStateFlow()
 
-    private val _hasCalendarPermission = MutableStateFlow(
-        DeviceInfoProvider.hasCalendarPermission(application)
+    private val _calendarSnapshot = MutableStateFlow(
+        DeviceInfoProvider.readCalendarSyncSnapshot(
+            context = application,
+            customEvents = emptyList(),
+            use24HourFormat = false
+        )
     )
-    val hasCalendarPermission: StateFlow<Boolean> = _hasCalendarPermission.asStateFlow()
+    val calendarSnapshot: StateFlow<CalendarSyncSnapshot> = _calendarSnapshot.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repo.stateFlow.collect { current ->
+                refreshLocalCalendarSnapshot(current)
+            }
+        }
+    }
+
+    private fun refreshLocalCalendarSnapshot(current: WidgetCraftState) {
+        val ctx = getApplication<Application>()
+        _calendarSnapshot.value = DeviceInfoProvider.readCalendarSyncSnapshot(
+            context = ctx,
+            customEvents = current.customEvents,
+            use24HourFormat = current.clockStyle.use24HourFormat
+        )
+    }
 
     fun refreshTelemetry() {
         val ctx = getApplication<Application>()
         _deviceStats.value = DeviceInfoProvider.readDeviceStats(ctx)
-        _hasCalendarPermission.value = DeviceInfoProvider.hasCalendarPermission(ctx)
+        refreshLocalCalendarSnapshot(state.value)
+        (ctx as? WidgetCraftApplication)?.registerCalendarObserverIfPermitted()
         viewModelScope.launch {
             WidgetUpdater.updateAllWidgets(ctx)
         }
@@ -55,15 +78,6 @@ class WidgetCraftViewModel(application: Application) : AndroidViewModel(applicat
 
     fun onCalendarPermissionChanged() {
         refreshTelemetry()
-    }
-
-    fun getUpcomingEventsPreview(customEvents: List<ScheduleEvent>, use24h: Boolean): List<ScheduleEvent> {
-        return DeviceInfoProvider.readUpcomingEvents(
-            context = getApplication(),
-            customEvents = customEvents,
-            use24HourFormat = use24h,
-            maxCount = 5
-        )
     }
 
     fun setSyncStyleGlobally(sync: Boolean, activeWidget: WidgetType) {
@@ -172,14 +186,10 @@ class WidgetCraftViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /**
-     * Prompts the Android launcher to pin the selected widget directly to the user's home screen.
-     * Returns a user-friendly status message.
-     */
     fun pinWidgetToHomeScreen(context: Context, widgetType: WidgetType): String {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         if (!appWidgetManager.isRequestPinAppWidgetSupported) {
-            return "Long-press your home screen → Widgets → WidgetCraft to add it."
+            return "Long-press your home screen → Widgets → WidgetCraft to add."
         }
         val receiverClass = when (widgetType) {
             WidgetType.CLOCK_SCHEDULE -> ClockScheduleWidgetReceiver::class.java
@@ -192,7 +202,7 @@ class WidgetCraftViewModel(application: Application) : AndroidViewModel(applicat
         }.getOrDefault(false)
 
         return if (requested) {
-            "Confirm the system prompt to place ${widgetType.label} on your home screen."
+            "Confirm the prompt to place ${widgetType.label} on your home screen."
         } else {
             "Long-press your home screen → Widgets → WidgetCraft to add ${widgetType.label}."
         }

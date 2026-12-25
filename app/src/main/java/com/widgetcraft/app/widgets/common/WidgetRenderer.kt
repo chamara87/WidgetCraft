@@ -161,7 +161,7 @@ object WidgetStyleResolver {
 
         val clampedAlpha = (opacity.coerceIn(0.15f, 1.0f) * 255).roundToInt()
         val baseArgb = ColorUtils.setAlphaComponent(backgroundColor.toArgb(), clampedAlpha)
-        val tintedTop = ColorUtils.blendARGB(baseArgb, accentColor.toArgb(), 0.08f)
+        val tintedTop = ColorUtils.blendARGB(baseArgb, accentColor.toArgb(), 0.04f)
         val topArgb = ColorUtils.setAlphaComponent(tintedTop, clampedAlpha)
 
         val rect = RectF(1f, 1f, w - 1f, h - 1f)
@@ -180,10 +180,10 @@ object WidgetStyleResolver {
         if (showBorder) {
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 2.4f
+                strokeWidth = 1.8f
                 color = borderColor.toArgb()
             }
-            val inset = 1.5f
+            val inset = 1.2f
             canvas.drawRoundRect(
                 RectF(inset, inset, w - inset, h - inset),
                 radiusPx,

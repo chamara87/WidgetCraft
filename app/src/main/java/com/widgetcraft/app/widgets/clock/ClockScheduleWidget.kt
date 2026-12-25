@@ -1,7 +1,9 @@
 package com.widgetcraft.app.widgets.clock
 
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.provider.CalendarContract
 import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
@@ -24,13 +26,13 @@ import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -53,9 +55,9 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.widgetcraft.app.MainActivity
 import com.widgetcraft.app.R
+import com.widgetcraft.app.data.CalendarSyncSnapshot
 import com.widgetcraft.app.data.DeviceInfoProvider
 import com.widgetcraft.app.data.WidgetPreferencesRepository
-import com.widgetcraft.app.model.ScheduleEvent
 import com.widgetcraft.app.model.WidgetStyleConfig
 import com.widgetcraft.app.widgets.common.ResolvedWidgetColors
 import com.widgetcraft.app.widgets.common.WidgetBreakpoints
@@ -83,14 +85,13 @@ class ClockScheduleWidget : GlanceAppWidget() {
 
         provideContent {
             val state by repo.stateFlow.collectAsState(initial = initialState)
-            // Reading refresh tick ensures broadcasts and refresh taps re-evaluate date & events
             @Suppress("UNUSED_VARIABLE")
             val refreshTick = currentState(CLOCK_REFRESH_KEY) ?: 0L
 
             val size = LocalSize.current
             val style = state.clockStyle
             val colors = WidgetStyleResolver.resolveColors(context, style)
-            val events = DeviceInfoProvider.readUpcomingEvents(
+            val calendarSnapshot = DeviceInfoProvider.readCalendarSyncSnapshot(
                 context = context,
                 customEvents = state.customEvents,
                 use24HourFormat = style.use24HourFormat,
@@ -101,14 +102,14 @@ class ClockScheduleWidget : GlanceAppWidget() {
                 size = size,
                 style = style,
                 colors = colors,
-                events = events
+                calendar = calendarSnapshot
             )
         }
     }
 
     companion object {
         suspend fun forceRefreshAll(context: Context) {
-            val manager = androidx.glance.appwidget.GlanceAppWidgetManager(context)
+            val manager = GlanceAppWidgetManager(context)
             val ids = manager.getGlanceIds(ClockScheduleWidget::class.java)
             val now = System.currentTimeMillis()
             ids.forEach { id ->
@@ -126,7 +127,7 @@ private fun ClockScheduleContent(
     size: DpSize,
     style: WidgetStyleConfig,
     colors: ResolvedWidgetColors,
-    events: List<ScheduleEvent>
+    calendar: CalendarSyncSnapshot
 ) {
     val context = LocalContext.current
     val sizeClass = classifyWidgetSize(size)
@@ -149,9 +150,9 @@ private fun ClockScheduleContent(
             .padding(14.dp)
     ) {
         when (sizeClass) {
-            WidgetSizeClass.SMALL -> SmallClockLayout(context, style, colors, events)
-            WidgetSizeClass.MEDIUM -> MediumClockLayout(context, style, colors, events)
-            WidgetSizeClass.LARGE -> LargeClockLayout(context, style, colors, events)
+            WidgetSizeClass.SMALL -> SmallClockLayout(context, style, colors, calendar)
+            WidgetSizeClass.MEDIUM -> MediumClockLayout(context, style, colors, calendar)
+            WidgetSizeClass.LARGE -> LargeClockLayout(context, style, colors, calendar)
         }
     }
 }
@@ -181,72 +182,98 @@ private fun SmallClockLayout(
     context: Context,
     style: WidgetStyleConfig,
     colors: ResolvedWidgetColors,
-    events: List<ScheduleEvent>
+    calendar: CalendarSyncSnapshot
 ) {
     val fontFamily = WidgetStyleResolver.glanceFontFamily(style.fontStyle)
     val dateLabel = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
-    val nextEvent = events.firstOrNull()
+    val nextEvent = calendar.events.firstOrNull()
+    val pillBitmap = WidgetStyleResolver.createPillBitmap(
+        fillColor = colors.surface,
+        alpha = 0.80f,
+        cornerRadiusPx = 16f
+    )
 
     Column(
         modifier = GlanceModifier.fillMaxSize(),
         verticalAlignment = Alignment.Vertical.CenterVertically
     ) {
         Text(
-            text = greetingText().uppercase(Locale.getDefault()),
+            text = dateLabel.uppercase(Locale.getDefault()),
             style = TextStyle(
                 color = ColorProvider(colors.accent),
-                fontSize = (10f * style.fontScale).sp,
+                fontSize = (9.5f * style.fontScale).sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = fontFamily
             ),
             maxLines = 1
         )
         Spacer(GlanceModifier.height(2.dp))
-        LiveTextClock(context = context, style = style, colors = colors, textSizeSp = 30f)
-        Text(
-            text = dateLabel,
-            style = TextStyle(
-                color = ColorProvider(colors.secondaryText),
-                fontSize = (12f * style.fontScale).sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = fontFamily
-            ),
-            maxLines = 1
-        )
+        LiveTextClock(context = context, style = style, colors = colors, textSizeSp = 31f)
         Spacer(GlanceModifier.defaultWeight())
-        if (nextEvent != null) {
-            val pillBitmap = WidgetStyleResolver.createPillBitmap(
-                fillColor = colors.surface,
-                alpha = 0.78f,
-                cornerRadiusPx = 18f
-            )
-            Row(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .background(ImageProvider(pillBitmap), contentScale = ContentScale.FillBounds)
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
+
+        when {
+            nextEvent != null -> {
+                Row(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .background(ImageProvider(pillBitmap), contentScale = ContentScale.FillBounds)
+                        .clickable(actionRunCallback<OpenCalendarAppAction>())
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.Vertical.CenterVertically
+                ) {
+                    Text(
+                        text = nextEvent.timeLabel,
+                        style = TextStyle(
+                            color = ColorProvider(colors.accent),
+                            fontSize = (10f * style.fontScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = fontFamily
+                        ),
+                        maxLines = 1
+                    )
+                    Spacer(GlanceModifier.width(5.dp))
+                    Text(
+                        text = nextEvent.title,
+                        style = TextStyle(
+                            color = ColorProvider(colors.text),
+                            fontSize = (10f * style.fontScale).sp,
+                            fontFamily = fontFamily
+                        ),
+                        maxLines = 1,
+                        modifier = GlanceModifier.defaultWeight()
+                    )
+                }
+            }
+            !calendar.hasPermission -> {
+                Row(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .background(ImageProvider(pillBitmap), contentScale = ContentScale.FillBounds)
+                        .clickable(actionStartActivity<MainActivity>())
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.Vertical.CenterVertically
+                ) {
+                    Text(
+                        text = "Connect Calendar",
+                        style = TextStyle(
+                            color = ColorProvider(colors.accent),
+                            fontSize = (10f * style.fontScale).sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = fontFamily
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+            else -> {
                 Text(
-                    text = nextEvent.timeLabel,
+                    text = "No upcoming events",
                     style = TextStyle(
-                        color = ColorProvider(colors.accent),
-                        fontSize = (10f * style.fontScale).sp,
-                        fontWeight = FontWeight.Bold,
+                        color = ColorProvider(colors.secondaryText),
+                        fontSize = (10.5f * style.fontScale).sp,
                         fontFamily = fontFamily
                     ),
                     maxLines = 1
-                )
-                Spacer(GlanceModifier.width(5.dp))
-                Text(
-                    text = nextEvent.title,
-                    style = TextStyle(
-                        color = ColorProvider(colors.text),
-                        fontSize = (10f * style.fontScale).sp,
-                        fontFamily = fontFamily
-                    ),
-                    maxLines = 1,
-                    modifier = GlanceModifier.defaultWeight()
                 )
             }
         }
@@ -258,7 +285,7 @@ private fun MediumClockLayout(
     context: Context,
     style: WidgetStyleConfig,
     colors: ResolvedWidgetColors,
-    events: List<ScheduleEvent>
+    calendar: CalendarSyncSnapshot
 ) {
     val fontFamily = WidgetStyleResolver.glanceFontFamily(style.fontStyle)
     val dayOfWeek = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date())
@@ -268,18 +295,17 @@ private fun MediumClockLayout(
         modifier = GlanceModifier.fillMaxSize(),
         verticalAlignment = Alignment.Vertical.CenterVertically
     ) {
-        // Left: Live Clock + Date
         Column(
             modifier = GlanceModifier
                 .fillMaxHeight()
-                .width(122.dp),
+                .width(118.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
             Text(
-                text = greetingText().uppercase(Locale.getDefault()),
+                text = dayOfWeek.uppercase(Locale.getDefault()),
                 style = TextStyle(
                     color = ColorProvider(colors.accent),
-                    fontSize = (10f * style.fontScale).sp,
+                    fontSize = (9.5f * style.fontScale).sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily
                 ),
@@ -289,10 +315,10 @@ private fun MediumClockLayout(
             LiveTextClock(context = context, style = style, colors = colors, textSizeSp = 34f)
             Spacer(GlanceModifier.height(2.dp))
             Text(
-                text = "$dayOfWeek, $monthDay",
+                text = monthDay,
                 style = TextStyle(
                     color = ColorProvider(colors.secondaryText),
-                    fontSize = (11.5f * style.fontScale).sp,
+                    fontSize = (12f * style.fontScale).sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = fontFamily
                 ),
@@ -300,9 +326,8 @@ private fun MediumClockLayout(
             )
         }
 
-        Spacer(GlanceModifier.width(10.dp))
+        Spacer(GlanceModifier.width(12.dp))
 
-        // Right: Upcoming Events
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
@@ -315,16 +340,16 @@ private fun MediumClockLayout(
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_calendar),
-                    contentDescription = "Schedule",
+                    contentDescription = "Calendar",
                     colorFilter = ColorFilter.tint(ColorProvider(colors.accent)),
                     modifier = GlanceModifier.size(13.dp)
                 )
                 Spacer(GlanceModifier.width(5.dp))
                 Text(
-                    text = "UPCOMING",
+                    text = "AGENDA",
                     style = TextStyle(
                         color = ColorProvider(colors.secondaryText),
-                        fontSize = (10f * style.fontScale).sp,
+                        fontSize = (9.5f * style.fontScale).sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = fontFamily
                     ),
@@ -332,61 +357,89 @@ private fun MediumClockLayout(
                 )
                 Image(
                     provider = ImageProvider(R.drawable.ic_refresh),
-                    contentDescription = "Refresh",
+                    contentDescription = "Sync calendar",
                     colorFilter = ColorFilter.tint(ColorProvider(colors.secondaryText)),
                     modifier = GlanceModifier
-                        .size(16.dp)
+                        .size(15.dp)
                         .clickable(actionRunCallback<RefreshClockAction>())
                 )
             }
             Spacer(GlanceModifier.height(6.dp))
-            if (events.isEmpty()) {
-                Text(
-                    text = "Clear schedule today",
-                    style = TextStyle(
-                        color = ColorProvider(colors.secondaryText),
-                        fontSize = (11.5f * style.fontScale).sp,
-                        fontFamily = fontFamily
-                    )
-                )
-            } else {
-                val pillBitmap = WidgetStyleResolver.createPillBitmap(
-                    fillColor = colors.surface,
-                    alpha = 0.72f,
-                    cornerRadiusPx = 18f
-                )
-                events.take(2).forEachIndexed { idx, event ->
-                    if (idx > 0) Spacer(GlanceModifier.height(5.dp))
+
+            val pillBitmap = WidgetStyleResolver.createPillBitmap(
+                fillColor = colors.surface,
+                alpha = 0.78f,
+                cornerRadiusPx = 16f
+            )
+
+            when {
+                calendar.events.isNotEmpty() -> {
+                    calendar.events.take(2).forEachIndexed { idx, event ->
+                        if (idx > 0) Spacer(GlanceModifier.height(5.dp))
+                        Row(
+                            modifier = GlanceModifier
+                                .fillMaxWidth()
+                                .background(ImageProvider(pillBitmap), contentScale = ContentScale.FillBounds)
+                                .clickable(actionRunCallback<OpenCalendarAppAction>())
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.Vertical.CenterVertically
+                        ) {
+                            Text(
+                                text = event.timeLabel,
+                                style = TextStyle(
+                                    color = ColorProvider(colors.accent),
+                                    fontSize = (10f * style.fontScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = fontFamily
+                                ),
+                                maxLines = 1
+                            )
+                            Spacer(GlanceModifier.width(7.dp))
+                            Text(
+                                text = event.title,
+                                style = TextStyle(
+                                    color = ColorProvider(colors.text),
+                                    fontSize = (11f * style.fontScale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = fontFamily
+                                ),
+                                maxLines = 1,
+                                modifier = GlanceModifier.defaultWeight()
+                            )
+                        }
+                    }
+                }
+                !calendar.hasPermission -> {
                     Row(
                         modifier = GlanceModifier
                             .fillMaxWidth()
                             .background(ImageProvider(pillBitmap), contentScale = ContentScale.FillBounds)
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                            .clickable(actionStartActivity<MainActivity>())
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.Vertical.CenterVertically
                     ) {
                         Text(
-                            text = event.timeLabel,
+                            text = "Tap to sync Phone Calendar",
                             style = TextStyle(
                                 color = ColorProvider(colors.accent),
-                                fontSize = (10.5f * style.fontScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = fontFamily
-                            ),
-                            maxLines = 1
-                        )
-                        Spacer(GlanceModifier.width(6.dp))
-                        Text(
-                            text = event.title,
-                            style = TextStyle(
-                                color = ColorProvider(colors.text),
                                 fontSize = (11f * style.fontScale).sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = fontFamily
                             ),
-                            maxLines = 1,
-                            modifier = GlanceModifier.defaultWeight()
+                            maxLines = 1
                         )
                     }
+                }
+                else -> {
+                    Text(
+                        text = "Clear schedule · Next 7 days",
+                        style = TextStyle(
+                            color = ColorProvider(colors.secondaryText),
+                            fontSize = (11f * style.fontScale).sp,
+                            fontFamily = fontFamily
+                        ),
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -398,28 +451,19 @@ private fun LargeClockLayout(
     context: Context,
     style: WidgetStyleConfig,
     colors: ResolvedWidgetColors,
-    events: List<ScheduleEvent>
+    calendar: CalendarSyncSnapshot
 ) {
     val fontFamily = WidgetStyleResolver.glanceFontFamily(style.fontStyle)
     val fullDate = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date())
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
-        // Header row: Clock + actions
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.Vertical.Top
         ) {
             Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(
-                    text = greetingText().uppercase(Locale.getDefault()),
-                    style = TextStyle(
-                        color = ColorProvider(colors.accent),
-                        fontSize = (10.5f * style.fontScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = fontFamily
-                    )
-                )
-                LiveTextClock(context = context, style = style, colors = colors, textSizeSp = 40f)
+                LiveTextClock(context = context, style = style, colors = colors, textSizeSp = 38f)
+                Spacer(GlanceModifier.height(2.dp))
                 Text(
                     text = fullDate,
                     style = TextStyle(
@@ -434,32 +478,28 @@ private fun LargeClockLayout(
             Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_refresh),
-                    contentDescription = "Refresh",
+                    contentDescription = "Sync calendar",
                     colorFilter = ColorFilter.tint(ColorProvider(colors.secondaryText)),
                     modifier = GlanceModifier
-                        .size(20.dp)
+                        .size(19.dp)
                         .clickable(actionRunCallback<RefreshClockAction>())
                 )
                 Spacer(GlanceModifier.width(8.dp))
                 Image(
                     provider = ImageProvider(R.drawable.ic_settings),
-                    contentDescription = "Customize",
+                    contentDescription = "Settings",
                     colorFilter = ColorFilter.tint(ColorProvider(colors.secondaryText)),
                     modifier = GlanceModifier
-                        .size(19.dp)
+                        .size(18.dp)
                         .clickable(actionStartActivity<MainActivity>())
                 )
             }
         }
 
         Spacer(GlanceModifier.height(10.dp))
-
-        // 7-day mini calendar strip
         WeekCalendarStrip(style = style, colors = colors)
-
         Spacer(GlanceModifier.height(10.dp))
 
-        // Agenda Section
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.Vertical.CenterVertically
@@ -472,10 +512,10 @@ private fun LargeClockLayout(
             )
             Spacer(GlanceModifier.width(6.dp))
             Text(
-                text = "SCHEDULE",
+                text = if (calendar.hasPermission) "UPCOMING · CALENDAR SYNCED" else "UPCOMING",
                 style = TextStyle(
                     color = ColorProvider(colors.secondaryText),
-                    fontSize = (10.5f * style.fontScale).sp,
+                    fontSize = (9.5f * style.fontScale).sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily
                 )
@@ -483,65 +523,90 @@ private fun LargeClockLayout(
         }
         Spacer(GlanceModifier.height(6.dp))
 
-        if (events.isEmpty()) {
-            Text(
-                text = "No upcoming events. Tap to add one in WidgetCraft.",
-                style = TextStyle(
-                    color = ColorProvider(colors.secondaryText),
-                    fontSize = (12f * style.fontScale).sp,
-                    fontFamily = fontFamily
-                )
-            )
-        } else {
-            val rowBitmap = WidgetStyleResolver.createPillBitmap(
-                fillColor = colors.surface,
-                alpha = 0.72f,
-                cornerRadiusPx = 20f
-            )
-            events.take(3).forEachIndexed { idx, event ->
-                if (idx > 0) Spacer(GlanceModifier.height(6.dp))
-                Row(
-                    modifier = GlanceModifier
-                        .fillMaxWidth()
-                        .background(ImageProvider(rowBitmap), contentScale = ContentScale.FillBounds)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.Vertical.CenterVertically
-                ) {
-                    Text(
-                        text = event.timeLabel,
-                        style = TextStyle(
-                            color = ColorProvider(colors.accent),
-                            fontSize = (11f * style.fontScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = fontFamily
-                        ),
-                        maxLines = 1
-                    )
-                    Spacer(GlanceModifier.width(8.dp))
-                    Column(modifier = GlanceModifier.defaultWeight()) {
+        val rowBitmap = WidgetStyleResolver.createPillBitmap(
+            fillColor = colors.surface,
+            alpha = 0.78f,
+            cornerRadiusPx = 18f
+        )
+
+        when {
+            calendar.events.isNotEmpty() -> {
+                calendar.events.take(3).forEachIndexed { idx, event ->
+                    if (idx > 0) Spacer(GlanceModifier.height(6.dp))
+                    Row(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .background(ImageProvider(rowBitmap), contentScale = ContentScale.FillBounds)
+                            .clickable(actionRunCallback<OpenCalendarAppAction>())
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.Vertical.CenterVertically
+                    ) {
                         Text(
-                            text = event.title,
+                            text = event.timeLabel,
                             style = TextStyle(
-                                color = ColorProvider(colors.text),
-                                fontSize = (12f * style.fontScale).sp,
-                                fontWeight = FontWeight.Medium,
+                                color = ColorProvider(colors.accent),
+                                fontSize = (10.5f * style.fontScale).sp,
+                                fontWeight = FontWeight.Bold,
                                 fontFamily = fontFamily
                             ),
                             maxLines = 1
                         )
-                        if (event.location.isNotBlank()) {
+                        Spacer(GlanceModifier.width(9.dp))
+                        Column(modifier = GlanceModifier.defaultWeight()) {
                             Text(
-                                text = event.location,
+                                text = event.title,
                                 style = TextStyle(
-                                    color = ColorProvider(colors.secondaryText),
-                                    fontSize = (10f * style.fontScale).sp,
+                                    color = ColorProvider(colors.text),
+                                    fontSize = (12f * style.fontScale).sp,
+                                    fontWeight = FontWeight.Medium,
                                     fontFamily = fontFamily
                                 ),
                                 maxLines = 1
                             )
+                            if (event.location.isNotBlank()) {
+                                Text(
+                                    text = event.location,
+                                    style = TextStyle(
+                                        color = ColorProvider(colors.secondaryText),
+                                        fontSize = (10f * style.fontScale).sp,
+                                        fontFamily = fontFamily
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
+            }
+            !calendar.hasPermission -> {
+                Row(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .background(ImageProvider(rowBitmap), contentScale = ContentScale.FillBounds)
+                        .clickable(actionStartActivity<MainActivity>())
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Vertical.CenterVertically
+                ) {
+                    Text(
+                        text = "Tap to connect your Phone Calendar",
+                        style = TextStyle(
+                            color = ColorProvider(colors.accent),
+                            fontSize = (11.5f * style.fontScale).sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = fontFamily
+                        )
+                    )
+                }
+            }
+            else -> {
+                Text(
+                    text = "No upcoming meetings in the next 7 days.",
+                    style = TextStyle(
+                        color = ColorProvider(colors.secondaryText),
+                        fontSize = (11.5f * style.fontScale).sp,
+                        fontFamily = fontFamily
+                    )
+                )
             }
         }
     }
@@ -555,23 +620,21 @@ private fun WeekCalendarStrip(
     val fontFamily = WidgetStyleResolver.glanceFontFamily(style.fontStyle)
     val todayCal = Calendar.getInstance()
     val todayDayOfYear = todayCal.get(Calendar.DAY_OF_YEAR)
-    val startCal = Calendar.getInstance().apply {
-        add(Calendar.DAY_OF_YEAR, -2)
-    }
+    val startCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -2) }
     val dayLetterFormat = SimpleDateFormat("EEEEE", Locale.getDefault())
     val activeBg = WidgetStyleResolver.createPillBitmap(
         widthPx = 80,
         heightPx = 100,
         fillColor = colors.accent,
         alpha = 0.95f,
-        cornerRadiusPx = 22f
+        cornerRadiusPx = 18f
     )
     val inactiveBg = WidgetStyleResolver.createPillBitmap(
         widthPx = 80,
         heightPx = 100,
         fillColor = colors.surface,
-        alpha = 0.55f,
-        cornerRadiusPx = 22f
+        alpha = 0.50f,
+        cornerRadiusPx = 18f
     )
 
     Row(modifier = GlanceModifier.fillMaxWidth()) {
@@ -615,26 +678,33 @@ private fun WeekCalendarStrip(
     }
 }
 
-private fun greetingText(): String {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    return when (hour) {
-        in 5..11 -> "Good Morning"
-        in 12..16 -> "Good Afternoon"
-        in 17..20 -> "Good Evening"
-        else -> "Good Night"
-    }
-}
-
 class RefreshClockAction : ActionCallback {
     override suspend fun onAction(
         context: Context,
         glanceId: GlanceId,
         parameters: ActionParameters
     ) {
-        updateAppWidgetState(context, glanceId) { prefs ->
-            prefs[CLOCK_REFRESH_KEY] = System.currentTimeMillis()
+        ClockScheduleWidget.forceRefreshAll(context)
+    }
+}
+
+class OpenCalendarAppAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters
+    ) {
+        val builder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
+        ContentUris.appendId(builder, System.currentTimeMillis())
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setData(builder.build())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launched = runCatching { context.startActivity(intent) }.isSuccess
+        if (!launched) {
+            val fallback = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(fallback) }
         }
-        ClockScheduleWidget().update(context, glanceId)
     }
 }
 
@@ -646,10 +716,11 @@ class ClockScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
         val action = intent.action
         if (action == Intent.ACTION_TIME_CHANGED ||
             action == Intent.ACTION_TIMEZONE_CHANGED ||
-            action == Intent.ACTION_DATE_CHANGED
+            action == Intent.ACTION_DATE_CHANGED ||
+            action == Intent.ACTION_PROVIDER_CHANGED
         ) {
             CoroutineScope(Dispatchers.IO).launch {
-                ClockScheduleWidget().updateAll(context)
+                ClockScheduleWidget.forceRefreshAll(context)
             }
         }
     }

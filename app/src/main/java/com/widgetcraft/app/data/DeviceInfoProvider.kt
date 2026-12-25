@@ -21,6 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 data class DeviceStatsSnapshot(
@@ -38,10 +39,15 @@ data class DeviceStatsSnapshot(
     val isWifiConnected: Boolean
 )
 
+data class CalendarSyncSnapshot(
+    val hasPermission: Boolean,
+    val events: List<ScheduleEvent>,
+    val systemEventCount: Int
+)
+
 object DeviceInfoProvider {
 
     fun readDeviceStats(context: Context): DeviceStatsSnapshot {
-        // Battery info via sticky broadcast
         val batteryIntent = context.registerReceiver(
             null,
             IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -64,14 +70,13 @@ object DeviceInfoProvider {
 
         val health = batteryIntent?.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_GOOD)
         val healthLabel = when (health) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
+            BatteryManager.BATTERY_HEALTH_GOOD -> "Optimal"
             BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Warm"
             BatteryManager.BATTERY_HEALTH_COLD -> "Cold"
             BatteryManager.BATTERY_HEALTH_DEAD -> "Low"
             else -> "Normal"
         }
 
-        // Internal storage info
         val statFs = StatFs(Environment.getDataDirectory().path)
         val totalBytes = statFs.blockCountLong * statFs.blockSizeLong
         val availBytes = statFs.availableBlocksLong * statFs.blockSizeLong
@@ -81,7 +86,6 @@ object DeviceInfoProvider {
         val storageUsedGb = (usedBytes / gbDivisor).coerceIn(0f, storageTotalGb)
         val storagePct = ((storageUsedGb / storageTotalGb) * 100f).roundToInt().coerceIn(0, 100)
 
-        // RAM info
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(memInfo)
@@ -90,7 +94,6 @@ object DeviceInfoProvider {
         val usedRamGb = (totalRamGb - availRamGb).coerceIn(0f, totalRamGb)
         val ramPct = ((usedRamGb / totalRamGb) * 100f).roundToInt().coerceIn(0, 100)
 
-        // Network connectivity
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val activeNetwork = cm?.activeNetwork
         val caps = cm?.getNetworkCapabilities(activeNetwork)
@@ -147,18 +150,24 @@ object DeviceInfoProvider {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun readUpcomingEvents(
+    fun readCalendarSyncSnapshot(
         context: Context,
         customEvents: List<ScheduleEvent>,
         use24HourFormat: Boolean,
-        maxCount: Int = 5
-    ): List<ScheduleEvent> {
-        val systemEvents = if (hasCalendarPermission(context)) {
+        maxCount: Int = 6
+    ): CalendarSyncSnapshot {
+        val granted = hasCalendarPermission(context)
+        val systemEvents = if (granted) {
             querySystemCalendar(context, use24HourFormat, maxCount)
         } else {
             emptyList()
         }
-        return (systemEvents + customEvents).take(maxCount)
+        val combined = (systemEvents + customEvents).take(maxCount)
+        return CalendarSyncSnapshot(
+            hasPermission = granted,
+            events = combined,
+            systemEventCount = systemEvents.size
+        )
     }
 
     private fun querySystemCalendar(
@@ -166,73 +175,158 @@ object DeviceInfoProvider {
         use24HourFormat: Boolean,
         limit: Int
     ): List<ScheduleEvent> {
-        val results = mutableListOf<ScheduleEvent>()
         val now = System.currentTimeMillis()
         val end = Calendar.getInstance().apply {
             timeInMillis = now
-            add(Calendar.DAY_OF_YEAR, 3)
+            add(Calendar.DAY_OF_YEAR, 7)
         }.timeInMillis
 
         val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
         ContentUris.appendId(builder, now)
         ContentUris.appendId(builder, end)
+        val uri = builder.build()
 
         val projection = arrayOf(
             CalendarContract.Instances.EVENT_ID,
             CalendarContract.Instances.TITLE,
             CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
             CalendarContract.Instances.EVENT_LOCATION,
-            CalendarContract.Instances.ALL_DAY
+            CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.STATUS,
+            CalendarContract.Instances.SELF_ATTENDEE_STATUS
         )
+
+        val strictSelection = "(${CalendarContract.Instances.VISIBLE} = 1) AND " +
+            "(${CalendarContract.Instances.STATUS} IS NULL OR ${CalendarContract.Instances.STATUS} != ${CalendarContract.Events.STATUS_CANCELED})"
+
+        val sortOrder = "${CalendarContract.Instances.BEGIN} ASC, ${CalendarContract.Instances.ALL_DAY} DESC"
+
+        val cursor = runCatching {
+            context.contentResolver.query(uri, projection, strictSelection, null, sortOrder)
+        }.getOrNull() ?: runCatching {
+            context.contentResolver.query(uri, projection, null, null, sortOrder)
+        }.getOrNull() ?: return emptyList()
+
+        val results = mutableListOf<ScheduleEvent>()
+        val seenKeys = mutableSetOf<String>()
 
         val timeFormat = SimpleDateFormat(
             if (use24HourFormat) "HH:mm" else "h:mm a",
             Locale.getDefault()
         )
         val dayFormat = SimpleDateFormat("EEE", Locale.getDefault())
-        val todayCal = Calendar.getInstance()
+        val localToday = Calendar.getInstance()
+        val localTomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
 
-        runCatching {
-            context.contentResolver.query(
-                builder.build(),
-                projection,
-                null,
-                null,
-                "${CalendarContract.Instances.BEGIN} ASC"
-            )?.use { cursor ->
-                val idIdx = cursor.getColumnIndex(CalendarContract.Instances.EVENT_ID)
-                val titleIdx = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
-                val beginIdx = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
-                val locIdx = cursor.getColumnIndex(CalendarContract.Instances.EVENT_LOCATION)
-                val allDayIdx = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
+        cursor.use { c ->
+            val idIdx = c.getColumnIndex(CalendarContract.Instances.EVENT_ID)
+            val titleIdx = c.getColumnIndex(CalendarContract.Instances.TITLE)
+            val beginIdx = c.getColumnIndex(CalendarContract.Instances.BEGIN)
+            val endIdx = c.getColumnIndex(CalendarContract.Instances.END)
+            val locIdx = c.getColumnIndex(CalendarContract.Instances.EVENT_LOCATION)
+            val allDayIdx = c.getColumnIndex(CalendarContract.Instances.ALL_DAY)
+            val statusIdx = c.getColumnIndex(CalendarContract.Instances.STATUS)
+            val attendeeIdx = c.getColumnIndex(CalendarContract.Instances.SELF_ATTENDEE_STATUS)
 
-                while (cursor.moveToNext() && results.size < limit) {
-                    val title = cursor.getString(titleIdx)?.takeIf { it.isNotBlank() } ?: continue
-                    val begin = cursor.getLong(beginIdx)
-                    val isAllDay = cursor.getInt(allDayIdx) == 1
-                    val eventCal = Calendar.getInstance().apply { timeInMillis = begin }
-                    val isToday = eventCal.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR) &&
-                        eventCal.get(Calendar.DAY_OF_YEAR) == todayCal.get(Calendar.DAY_OF_YEAR)
+            while (c.moveToNext() && results.size < limit) {
+                val title = if (titleIdx >= 0) c.getString(titleIdx)?.trim() else null
+                if (title.isNullOrEmpty()) continue
 
-                    val label = when {
-                        isAllDay && isToday -> "All day"
-                        isAllDay -> dayFormat.format(Date(begin))
-                        isToday -> timeFormat.format(Date(begin))
-                        else -> "${dayFormat.format(Date(begin))} ${timeFormat.format(Date(begin))}"
-                    }
-
-                    results.add(
-                        ScheduleEvent(
-                            id = "sys_${cursor.getLong(idIdx)}_$begin",
-                            title = title,
-                            timeLabel = label,
-                            location = cursor.getString(locIdx).orEmpty(),
-                            isFromSystemCalendar = true
-                        )
-                    )
+                if (statusIdx >= 0 && !c.isNull(statusIdx) &&
+                    c.getInt(statusIdx) == CalendarContract.Events.STATUS_CANCELED
+                ) {
+                    continue
                 }
+
+                if (attendeeIdx >= 0 && !c.isNull(attendeeIdx) &&
+                    c.getInt(attendeeIdx) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
+                ) {
+                    continue
+                }
+
+                val begin = if (beginIdx >= 0) c.getLong(beginIdx) else continue
+                val eventEnd = if (endIdx >= 0) c.getLong(endIdx) else begin
+                val isAllDay = allDayIdx >= 0 && c.getInt(allDayIdx) == 1
+                val eventId = if (idIdx >= 0) c.getLong(idIdx) else begin
+
+                // Skip timed events that already finished
+                if (!isAllDay && eventEnd <= now) continue
+
+                val dedupeKey = "${title.lowercase(Locale.ROOT)}_$begin"
+                if (!seenKeys.add(dedupeKey)) continue
+
+                val (label, inProgress) = if (isAllDay) {
+                    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                        timeInMillis = begin
+                    }
+                    val isTodayUtc = isSameYmd(
+                        utcCal.get(Calendar.YEAR),
+                        utcCal.get(Calendar.MONTH),
+                        utcCal.get(Calendar.DAY_OF_MONTH),
+                        localToday
+                    )
+                    val isTomorrowUtc = isSameYmd(
+                        utcCal.get(Calendar.YEAR),
+                        utcCal.get(Calendar.MONTH),
+                        utcCal.get(Calendar.DAY_OF_MONTH),
+                        localTomorrow
+                    )
+                    val dayText = when {
+                        isTodayUtc -> "Today"
+                        isTomorrowUtc -> "Tmrw"
+                        else -> {
+                            val localProxy = Calendar.getInstance().apply {
+                                set(
+                                    utcCal.get(Calendar.YEAR),
+                                    utcCal.get(Calendar.MONTH),
+                                    utcCal.get(Calendar.DAY_OF_MONTH),
+                                    12,
+                                    0
+                                )
+                            }
+                            dayFormat.format(localProxy.time)
+                        }
+                    }
+                    dayText to isTodayUtc
+                } else {
+                    val eventCal = Calendar.getInstance().apply { timeInMillis = begin }
+                    val isNow = begin <= now && eventEnd > now
+                    val isToday = isSameCalendarDay(eventCal, localToday)
+                    val isTomorrow = isSameCalendarDay(eventCal, localTomorrow)
+                    val timeStr = timeFormat.format(Date(begin))
+                    val formatted = when {
+                        isNow -> "Now"
+                        isToday -> timeStr
+                        isTomorrow -> "Tmrw $timeStr"
+                        else -> "${dayFormat.format(Date(begin))} $timeStr"
+                    }
+                    formatted to isNow
+                }
+
+                results.add(
+                    ScheduleEvent(
+                        id = "sys_${eventId}_$begin",
+                        title = title,
+                        timeLabel = label,
+                        location = if (locIdx >= 0) c.getString(locIdx)?.trim().orEmpty() else "",
+                        isFromSystemCalendar = true,
+                        isInProgress = inProgress
+                    )
+                )
             }
         }
         return results
+    }
+
+    private fun isSameCalendarDay(a: Calendar, b: Calendar): Boolean {
+        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+            a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+    }
+
+    private fun isSameYmd(year: Int, month: Int, dayOfMonth: Int, local: Calendar): Boolean {
+        return year == local.get(Calendar.YEAR) &&
+            month == local.get(Calendar.MONTH) &&
+            dayOfMonth == local.get(Calendar.DAY_OF_MONTH)
     }
 }

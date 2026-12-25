@@ -280,7 +280,7 @@ private fun MediumStatsLayout(
             }
             Spacer(GlanceModifier.height(6.dp))
             MetricBarRow(
-                label = if (stats.isCharging) "Battery ⚡" else "Battery",
+                label = if (stats.isCharging) "Battery (Chg)" else "Battery",
                 valueLabel = "${stats.batteryPercent}%",
                 fraction = stats.batteryPercent / 100f,
                 style = style,

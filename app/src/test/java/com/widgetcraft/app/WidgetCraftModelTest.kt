@@ -12,6 +12,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetCraftModelTest {
@@ -25,18 +26,19 @@ class WidgetCraftModelTest {
     fun stateRoundTripsThroughJson() {
         val original = WidgetCraftState(
             syncStyleGlobally = false,
-            clockStyle = ThemePresets.AURORA_NEON.style,
-            statsStyle = ThemePresets.PURE_AMOLED.style,
-            productivityStyle = ThemePresets.NORDIC_FROST.style,
-            quickNote = "Buy groceries",
-            quoteIndex = 3
+            clockStyle = ThemePresets.OBSIDIAN_CARBON.style,
+            statsStyle = ThemePresets.BOARDROOM_NAVY.style,
+            productivityStyle = ThemePresets.SWISS_PAPER.style,
+            quickNote = "Prepare Q4 client review",
+            quoteIndex = 2
         )
         val encoded = json.encodeToString(original)
         val decoded = json.decodeFromString<WidgetCraftState>(encoded)
         assertEquals(original, decoded)
-        assertEquals(ThemePresets.AURORA_NEON.style, decoded.styleFor(WidgetType.CLOCK_SCHEDULE))
-        assertEquals(ThemePresets.PURE_AMOLED.style, decoded.styleFor(WidgetType.DEVICE_STATS))
-        assertEquals(ThemePresets.NORDIC_FROST.style, decoded.styleFor(WidgetType.PRODUCTIVITY))
+        assertEquals(ThemePresets.OBSIDIAN_CARBON.style, decoded.styleFor(WidgetType.CLOCK_SCHEDULE))
+        assertEquals(ThemePresets.BOARDROOM_NAVY.style, decoded.styleFor(WidgetType.DEVICE_STATS))
+        assertEquals(ThemePresets.SWISS_PAPER.style, decoded.styleFor(WidgetType.PRODUCTIVITY))
+        assertTrue(decoded.customEvents.isEmpty())
     }
 
     @Test
@@ -47,9 +49,9 @@ class WidgetCraftModelTest {
         val overflowIndex = WidgetCraftState(quoteIndex = DefaultContent.curatedQuotes.size + 1)
         assertEquals(DefaultContent.curatedQuotes[1], overflowIndex.activeQuote())
 
-        val custom = WidgetCraftState(customQuote = "Stay curious", customQuoteAuthor = "Me")
-        assertEquals("Stay curious", custom.activeQuote().text)
-        assertEquals("Me", custom.activeQuote().author)
+        val custom = WidgetCraftState(customQuote = "Clarity drives execution", customQuoteAuthor = "Executive")
+        assertEquals("Clarity drives execution", custom.activeQuote().text)
+        assertEquals("Executive", custom.activeQuote().author)
     }
 
     @Test

@@ -1,29 +1,21 @@
-# WidgetCraft — Custom Android Home Screen Widgets
+# WidgetCraft — Executive Minimalist Android Widgets
 
-**WidgetCraft** is a standalone Kotlin + Jetpack Glance Android app featuring three responsive, resizable home screen widgets (`2×2`, `4×2`, and `4×4`) and a built-in **Customization Studio**.
+**WidgetCraft** is a standalone Kotlin + Jetpack Glance Android widget suite crafted with a minimalist, professional business aesthetic, effortless 3-step setup, and automatic live syncing with your Android Phone Calendar.
 
-## Download & Install
-- **Direct APK Download (Android 8.0+):** [Download WidgetCraft-v1.0.0.apk](https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.0.0.apk)
-- **Release Page:** [WidgetCraft v1.0.0](https://github.com/chamara87/WidgetCraft/releases/tag/v1.0.0)
+## Download & Install (`v1.1.0`)
+- **Direct APK Download (Android 8.0+):** [Download WidgetCraft-v1.1.0.apk](https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.1.0.apk)
+- **Latest Release:** [WidgetCraft v1.1.0](https://github.com/chamara87/WidgetCraft/releases/tag/v1.1.0)
 
 Open the link on your Android phone and tap the downloaded APK to install.
 
-## Widgets Included
-1. **Clock, Date & Schedule (`2×2`, `4×2`, `4×4`)**
-   - Live native `TextClock` (zero-lag minute updates) in Sans, Serif, or Monospace
-   - 12-hour / 24-hour toggle, greeting, 7-day mini calendar strip
-   - Optional phone Calendar sync (`READ_CALENDAR`) + custom in-app events
-2. **Device Stats & Quick Toggles (`2×2`, `4×2`, `4×4`)**
-   - Live Battery %, charging state, temperature (°C), Storage GB, RAM GB, and Wi-Fi/Mobile status
-   - Working home-screen **Flashlight** toggle + quick shortcuts to Wi-Fi, Bluetooth, and Volume panels
-3. **To-Do List, Quick Notes & Daily Quote (`2×2`, `4×2`, `4×4`)**
-   - Interactive home-screen checkboxes synced via Jetpack DataStore
-   - Pinned Quick Note card + one-tap Daily Quote shuffle directly on the widget
-
-## Customization Studio
-- **6 Curated Theme Presets**: Obsidian Glass, Aurora Neon, Pure AMOLED, Nordic Frost, Warm Espresso, and Material You Dynamic Color
-- **Full Visual Controls**: Custom Background, Accent, and Text colors (swatches + HEX input), Background Opacity (`15%–100%`), Corner Radius (`0–32 dp`), Font Style, Font Scale (`85%–125%`), Glass Border, and Global vs. per-widget theming
-- **Live Interactive Previews** over selectable wallpaper backdrops & one-tap **Pin to Home Screen**
+## Highlights
+- **Effortless Minimalist Setup**: Open the app → 1-tap **Connect Calendar** → choose a business theme → 1-tap **Add to Home Screen**.
+- **Live Phone Calendar Sync**: Automatically pulls upcoming and in-progress meetings for the next 7 days from your visible phone calendars, handles UTC all-day events accurately, filters out cancelled/declined items, and refreshes automatically when calendar events change. Tapping an event opens your phone's Calendar app.
+- **Professional Business Themes**: 5 curated minimalist themes (*Executive Slate*, *Obsidian Gold*, *Boardroom Navy*, *Swiss Light*, and *Monochrome*) plus a collapsible Fine-Tune drawer for opacity, corner radius, typography, and 24-hour clock format.
+- **3 Responsive Resizable Widgets (`2×2`, `4×2`, `4×4`)**:
+  1. **Clock & Calendar** — Live zero-lag `TextClock`, date, 7-day calendar strip, and synced Phone Calendar agenda.
+  2. **Device Status** — Live battery %, temperature, storage & RAM meters, plus Flashlight, Wi-Fi, Bluetooth, and Volume quick actions.
+  3. **Tasks & Briefing** — Interactive home-screen action items, pinned executive note, and daily leadership quotes.
 
 ## Build From Source
 ```bash

@@ -108,4 +108,13 @@ class WidgetCraftModelTest {
             AppUpdateChecker.extractApkDownloadUrl(fallback)
         )
     }
+
+    @Test
+    fun bootCompletedReceiverHandlesBootAndUpdateActions() {
+        assertTrue(com.widgetcraft.app.widgets.common.BootCompletedReceiver.isHandledAction(android.content.Intent.ACTION_BOOT_COMPLETED))
+        assertTrue(com.widgetcraft.app.widgets.common.BootCompletedReceiver.isHandledAction(android.content.Intent.ACTION_LOCKED_BOOT_COMPLETED))
+        assertTrue(com.widgetcraft.app.widgets.common.BootCompletedReceiver.isHandledAction(android.content.Intent.ACTION_USER_UNLOCKED))
+        assertTrue(com.widgetcraft.app.widgets.common.BootCompletedReceiver.isHandledAction(android.content.Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertTrue(com.widgetcraft.app.widgets.common.BootCompletedReceiver.isHandledAction(com.widgetcraft.app.widgets.common.BootCompletedReceiver.ACTION_QUICKBOOT_POWERON))
+    }
 }

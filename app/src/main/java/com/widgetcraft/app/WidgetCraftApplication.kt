@@ -1,9 +1,11 @@
 package com.widgetcraft.app
 
 import android.app.Application
+import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.UserManager
 import android.provider.CalendarContract
 import com.widgetcraft.app.data.DeviceInfoProvider
 import com.widgetcraft.app.widgets.common.WidgetUpdater
@@ -20,8 +22,11 @@ class WidgetCraftApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        WidgetRefreshWorker.schedule(this)
-        registerCalendarObserverIfPermitted()
+        val userManager = getSystemService(Context.USER_SERVICE) as? UserManager
+        if (userManager == null || userManager.isUserUnlocked) {
+            WidgetRefreshWorker.schedule(this)
+            registerCalendarObserverIfPermitted()
+        }
     }
 
     fun registerCalendarObserverIfPermitted() {

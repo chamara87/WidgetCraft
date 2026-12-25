@@ -2,6 +2,9 @@ package com.widgetcraft.app
 
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.widgetcraft.app.data.AppUpdateChecker
+import com.widgetcraft.app.data.GitHubAssetDto
+import com.widgetcraft.app.data.GitHubReleaseDto
 import com.widgetcraft.app.model.DefaultContent
 import com.widgetcraft.app.model.ThemePresets
 import com.widgetcraft.app.model.WidgetCraftState
@@ -62,5 +65,47 @@ class WidgetCraftModelTest {
         assertEquals(WidgetSizeClass.MEDIUM, classifyWidgetSize(DpSize(300.dp, 150.dp)))
         assertEquals(WidgetSizeClass.LARGE, classifyWidgetSize(DpSize(250.dp, 250.dp)))
         assertEquals(WidgetSizeClass.LARGE, classifyWidgetSize(DpSize(340.dp, 320.dp)))
+    }
+
+    @Test
+    fun semVerComparisonDetectsNewerVersions() {
+        assertTrue(AppUpdateChecker.compareSemVer("v1.3.0", "1.2.0") > 0)
+        assertTrue(AppUpdateChecker.compareSemVer("1.10.0", "1.2.0") > 0)
+        assertTrue(AppUpdateChecker.compareSemVer("2.0.0", "1.9.9") > 0)
+        assertEquals(0, AppUpdateChecker.compareSemVer("v1.2.0", "1.2.0"))
+        assertTrue(AppUpdateChecker.compareSemVer("1.1.0", "1.2.0") < 0)
+    }
+
+    @Test
+    fun extractApkDownloadUrlPrefersAssetThenBodyThenConvention() {
+        val fromAsset = GitHubReleaseDto(
+            tagName = "v1.3.0",
+            body = "Link: https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.3.0.apk",
+            assets = listOf(
+                GitHubAssetDto(
+                    name = "WidgetCraft-v1.3.0.apk",
+                    browserDownloadUrl = "https://github.com/chamara87/WidgetCraft/releases/download/v1.3.0/WidgetCraft-v1.3.0.apk"
+                )
+            )
+        )
+        assertEquals(
+            "https://github.com/chamara87/WidgetCraft/releases/download/v1.3.0/WidgetCraft-v1.3.0.apk",
+            AppUpdateChecker.extractApkDownloadUrl(fromAsset)
+        )
+
+        val fromBody = GitHubReleaseDto(
+            tagName = "v1.3.0",
+            body = "**[Download](https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.3.0.apk)**"
+        )
+        assertEquals(
+            "https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.3.0.apk",
+            AppUpdateChecker.extractApkDownloadUrl(fromBody)
+        )
+
+        val fallback = GitHubReleaseDto(tagName = "v1.4.0", body = "Release notes only")
+        assertEquals(
+            "https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.4.0.apk",
+            AppUpdateChecker.extractApkDownloadUrl(fallback)
+        )
     }
 }

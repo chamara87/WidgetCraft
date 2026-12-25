@@ -37,18 +37,21 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -82,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.widgetcraft.app.data.CalendarSyncSnapshot
 import com.widgetcraft.app.data.DeviceStatsSnapshot
+import com.widgetcraft.app.data.UpdateCheckState
 import com.widgetcraft.app.model.ProductivitySmallMode
 import com.widgetcraft.app.model.ThemePreset
 import com.widgetcraft.app.model.ThemePresets
@@ -118,6 +122,7 @@ fun WidgetCraftStudioScreen(
     val state by viewModel.state.collectAsState()
     val stats by viewModel.deviceStats.collectAsState()
     val calendar by viewModel.calendarSnapshot.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
 
     var currentTab by remember { mutableStateOf(StudioTab.SETUP) }
     var selectedWidget by remember { mutableStateOf(WidgetType.CLOCK_SCHEDULE) }
@@ -136,7 +141,7 @@ fun WidgetCraftStudioScreen(
                             letterSpacing = (-0.3).sp
                         )
                         Text(
-                            text = "Executive Minimalist Widgets",
+                            text = "Executive Minimalist Widgets · v${viewModel.currentVersion}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -184,6 +189,7 @@ fun WidgetCraftStudioScreen(
                 state = state,
                 stats = stats,
                 calendar = calendar,
+                updateState = updateState,
                 selectedWidget = selectedWidget,
                 onSelectWidget = { selectedWidget = it },
                 previewSize = previewSize,
@@ -194,6 +200,9 @@ fun WidgetCraftStudioScreen(
                 onRequestCalendarPermission = onRequestCalendarPermission,
                 onPinWidget = { type ->
                     val msg = viewModel.pinWidgetToHomeScreen(context, type)
+                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                },
+                onShowMessage = { msg ->
                     scope.launch { snackbarHostState.showSnackbar(msg) }
                 },
                 modifier = Modifier.padding(innerPadding)
@@ -219,6 +228,7 @@ private fun MinimalistSetupTab(
     state: WidgetCraftState,
     stats: DeviceStatsSnapshot,
     calendar: CalendarSyncSnapshot,
+    updateState: UpdateCheckState,
     selectedWidget: WidgetType,
     onSelectWidget: (WidgetType) -> Unit,
     previewSize: WidgetSizeClass,
@@ -228,6 +238,7 @@ private fun MinimalistSetupTab(
     viewModel: WidgetCraftViewModel,
     onRequestCalendarPermission: () -> Unit,
     onPinWidget: (WidgetType) -> Unit,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeStyle = state.styleFor(selectedWidget)
@@ -619,6 +630,20 @@ private fun MinimalistSetupTab(
             }
         }
 
+        // App Updates (Manual GitHub Release check)
+        item {
+            val context = LocalContext.current
+            AppUpdatesCard(
+                currentVersion = viewModel.currentVersion,
+                updateState = updateState,
+                onCheckUpdates = { viewModel.checkForUpdates() },
+                onDownloadAndInstall = {
+                    viewModel.downloadAndInstallUpdate(context, onShowMessage)
+                },
+                onOpenGitHub = { url -> viewModel.openReleasePage(context, url) }
+            )
+        }
+
         // Concise resize tip footer
         item {
             Text(
@@ -627,6 +652,136 @@ private fun MinimalistSetupTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun AppUpdatesCard(
+    currentVersion: String,
+    updateState: UpdateCheckState,
+    onCheckUpdates: () -> Unit,
+    onDownloadAndInstall: () -> Unit,
+    onOpenGitHub: (String) -> Unit
+) {
+    ExecutiveCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "App Updates",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = when (updateState) {
+                        is UpdateCheckState.Idle -> "Installed v$currentVersion · GitHub Releases"
+                        is UpdateCheckState.Checking -> "Checking GitHub for updates..."
+                        is UpdateCheckState.UpToDate -> "Up to date · v${updateState.currentVersion}"
+                        is UpdateCheckState.UpdateAvailable -> "v${updateState.release.versionName} available"
+                        is UpdateCheckState.Error -> updateState.message
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when (updateState) {
+                        is UpdateCheckState.UpToDate -> MaterialTheme.colorScheme.tertiary
+                        is UpdateCheckState.UpdateAvailable -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+            when (updateState) {
+                is UpdateCheckState.Checking -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+                else -> {
+                    FilledTonalButton(
+                        onClick = onCheckUpdates,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Check", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        if (updateState is UpdateCheckState.UpdateAvailable) {
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = updateState.release.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = updateState.release.releaseNotes,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (updateState.isDownloading) {
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { updateState.downloadProgress },
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Downloading APK... ${(updateState.downloadProgress * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onDownloadAndInstall,
+                    enabled = !updateState.isDownloading,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = when {
+                            updateState.isDownloading -> "Downloading..."
+                            updateState.downloadedApk != null -> "Install Update"
+                            else -> "Download & Install"
+                        },
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onOpenGitHub(updateState.release.releasePageUrl) },
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("GitHub")
+                }
+            }
         }
     }
 }

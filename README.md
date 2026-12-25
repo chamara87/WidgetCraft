@@ -1,16 +1,17 @@
 # WidgetCraft — Executive Minimalist Android Widgets
 
-**WidgetCraft** is a standalone Kotlin + Jetpack Glance Android widget suite crafted with a minimalist, professional business aesthetic, effortless 3-step setup, and automatic live syncing with your Android Phone Calendar.
+**WidgetCraft** is a standalone Kotlin + Jetpack Glance Android widget suite crafted with a minimalist, professional business aesthetic, effortless 3-step setup, automatic live syncing with your Android Phone Calendar, and built-in GitHub Release update checking.
 
-## Download & Install (`v1.1.0`)
-- **Direct APK Download (Android 8.0+):** [Download WidgetCraft-v1.1.0.apk](https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.1.0.apk)
-- **Latest Release:** [WidgetCraft v1.1.0](https://github.com/chamara87/WidgetCraft/releases/tag/v1.1.0)
+## Download & Install (`v1.2.0`)
+- **Direct APK Download (Android 8.0+):** [Download WidgetCraft-v1.2.0.apk](https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.2.0.apk)
+- **Latest Release:** [WidgetCraft v1.2.0](https://github.com/chamara87/WidgetCraft/releases/tag/v1.2.0)
 
 Open the link on your Android phone and tap the downloaded APK to install.
 
 ## Highlights
 - **Effortless Minimalist Setup**: Open the app → 1-tap **Connect Calendar** → choose a business theme → 1-tap **Add to Home Screen**.
-- **Live Phone Calendar Sync**: Automatically pulls upcoming and in-progress meetings for the next 7 days from your visible phone calendars, handles UTC all-day events accurately, filters out cancelled/declined items, and refreshes automatically when calendar events change. Tapping an event opens your phone's Calendar app.
+- **In-App Update Checker**: Tap **Check** in **App Updates** on the Setup screen anytime to query GitHub Releases for newer versions, download the APK with live progress, and launch the Android installer directly.
+- **Live Phone Calendar Sync**: Automatically pulls upcoming and in-progress meetings for the next 7 days from your visible phone calendars, handles UTC all-day events accurately, filters out cancelled/declined items, and refreshes automatically when calendar events change.
 - **Professional Business Themes**: 5 curated minimalist themes (*Executive Slate*, *Obsidian Gold*, *Boardroom Navy*, *Swiss Light*, and *Monochrome*) plus a collapsible Fine-Tune drawer for opacity, corner radius, typography, and 24-hour clock format.
 - **3 Responsive Resizable Widgets (`2×2`, `4×2`, `4×4`)**:
   1. **Clock & Calendar** — Live zero-lag `TextClock`, date, 7-day calendar strip, and synced Phone Calendar agenda.

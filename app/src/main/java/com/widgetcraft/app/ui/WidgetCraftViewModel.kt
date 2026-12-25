@@ -49,6 +49,13 @@ class WidgetCraftViewModel(application: Application) : AndroidViewModel(applicat
     )
     val calendarSnapshot: StateFlow<CalendarSyncSnapshot> = _calendarSnapshot.asStateFlow()
 
+    val currentVersion: String = com.widgetcraft.app.data.AppUpdateChecker.currentVersionName(application)
+
+    private val _updateState = MutableStateFlow<com.widgetcraft.app.data.UpdateCheckState>(
+        com.widgetcraft.app.data.UpdateCheckState.Idle
+    )
+    val updateState: StateFlow<com.widgetcraft.app.data.UpdateCheckState> = _updateState.asStateFlow()
+
     init {
         viewModelScope.launch {
             repo.stateFlow.collect { current ->
@@ -206,5 +213,78 @@ class WidgetCraftViewModel(application: Application) : AndroidViewModel(applicat
         } else {
             "Long-press your home screen → Widgets → WidgetCraft to add ${widgetType.label}."
         }
+    }
+
+    fun checkForUpdates() {
+        if (_updateState.value is com.widgetcraft.app.data.UpdateCheckState.Checking) return
+        _updateState.value = com.widgetcraft.app.data.UpdateCheckState.Checking
+        viewModelScope.launch {
+            _updateState.value = com.widgetcraft.app.data.AppUpdateChecker.checkForUpdate(currentVersion)
+        }
+    }
+
+    fun downloadAndInstallUpdate(context: Context, onFeedback: (String) -> Unit) {
+        val current = _updateState.value as? com.widgetcraft.app.data.UpdateCheckState.UpdateAvailable ?: return
+
+        val existingApk = current.downloadedApk
+        if (existingApk != null && existingApk.exists()) {
+            launchDownloadedApk(context, existingApk, current.release.apkDownloadUrl, onFeedback)
+            return
+        }
+
+        if (current.isDownloading) return
+        _updateState.value = current.copy(isDownloading = true, downloadProgress = 0.02f)
+
+        viewModelScope.launch {
+            val result = com.widgetcraft.app.data.AppUpdateChecker.downloadApk(
+                context = context,
+                downloadUrl = current.release.apkDownloadUrl,
+                onProgress = { progress ->
+                    val latest = _updateState.value as? com.widgetcraft.app.data.UpdateCheckState.UpdateAvailable
+                    if (latest != null) {
+                        _updateState.value = latest.copy(
+                            isDownloading = true,
+                            downloadProgress = progress
+                        )
+                    }
+                }
+            )
+            result.onSuccess { apkFile ->
+                _updateState.value = current.copy(
+                    isDownloading = false,
+                    downloadProgress = 1f,
+                    downloadedApk = apkFile
+                )
+                launchDownloadedApk(context, apkFile, current.release.apkDownloadUrl, onFeedback)
+            }.onFailure {
+                _updateState.value = current.copy(isDownloading = false, downloadProgress = 0f)
+                com.widgetcraft.app.data.AppUpdateChecker.openUrlInBrowser(context, current.release.apkDownloadUrl)
+                onFeedback("Opening APK download in browser.")
+            }
+        }
+    }
+
+    private fun launchDownloadedApk(
+        context: Context,
+        apkFile: java.io.File,
+        fallbackUrl: String,
+        onFeedback: (String) -> Unit
+    ) {
+        when (com.widgetcraft.app.data.AppUpdateChecker.launchApkInstaller(context, apkFile)) {
+            com.widgetcraft.app.data.InstallLaunchResult.LAUNCHED -> {
+                onFeedback("Installer opened. Tap Update to finish.")
+            }
+            com.widgetcraft.app.data.InstallLaunchResult.NEEDS_PERMISSION -> {
+                onFeedback("Allow 'Install unknown apps' for WidgetCraft, then tap Install again.")
+            }
+            com.widgetcraft.app.data.InstallLaunchResult.FAILED -> {
+                com.widgetcraft.app.data.AppUpdateChecker.openUrlInBrowser(context, fallbackUrl)
+                onFeedback("Opening APK download in browser.")
+            }
+        }
+    }
+
+    fun openReleasePage(context: Context, url: String) {
+        com.widgetcraft.app.data.AppUpdateChecker.openUrlInBrowser(context, url)
     }
 }

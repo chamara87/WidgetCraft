@@ -2,11 +2,11 @@
 
 **WidgetCraft** is a standalone Kotlin + Jetpack Glance Android widget suite crafted with a minimalist, professional business aesthetic, effortless 3-step setup, automatic live syncing with your Android Phone Calendar, automatic startup on phone power-on, and built-in GitHub Release update checking.
 
-## Download & Install (`v1.3.0`)
-- **Direct APK Download (Android 8.0+):** [Download WidgetCraft-v1.3.0.apk](https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.3.0.apk)
-- **Latest Release:** [WidgetCraft v1.3.0](https://github.com/chamara87/WidgetCraft/releases/tag/v1.3.0)
+## Download & Install (`v1.3.1`)
+- **Direct APK Download (Android 8.0+, release-signed & zipaligned):** [Download WidgetCraft-v1.3.1.apk](https://github.com/chamara87/WidgetCraft/raw/main/releases/WidgetCraft-v1.3.1.apk)
+- **Latest Release:** [WidgetCraft v1.3.1](https://github.com/chamara87/WidgetCraft/releases/tag/v1.3.1)
 
-Open the link on your Android phone and tap the downloaded APK to install (or if you have `v1.2.0` installed, tap **Check** in **App Updates** inside the app).
+Open the link on your Android phone and tap the downloaded APK to install. *(If upgrading from `v1.3.0` or earlier debug-signed builds, uninstall the older build once before installing `v1.3.1`; all future updates will install in-place via **App Updates**.)*
 
 ## Highlights
 - **Auto-Start on Phone Power-On**: Automatically restores and refreshes all placed widgets, restarts periodic background sync, and re-attaches live Phone Calendar monitoring whenever your phone boots up, unlocks, or finishes an app update.
